@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:social_sync/models/social_account.dart';
 import 'package:social_sync/services/api_service.dart';
+import 'package:social_sync/services/token_storage_service.dart';
 
 class AccountProvider extends ChangeNotifier {
   final ApiService _apiService = ApiService();
+  final TokenStorageService _tokenStorageService = TokenStorageService();
   List<SocialAccount> _accounts = [];
   bool _isLoading = false;
 
@@ -41,8 +42,7 @@ class AccountProvider extends ChangeNotifier {
         accountName: accountName,
       );
       // Reload accounts after connecting
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token');
+      final token = await _tokenStorageService.readToken();
       if (token != null) {
         await loadAccounts(token);
       }

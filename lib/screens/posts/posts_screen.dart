@@ -1,8 +1,11 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:provider/provider.dart';
 import 'package:social_sync/models/social_account.dart';
 import 'package:social_sync/providers/account_provider.dart';
 import 'package:social_sync/providers/post_provider.dart';
+import 'package:social_sync/theme/app_theme.dart';
 
 class PostsScreen extends StatelessWidget {
   const PostsScreen({super.key});
@@ -10,13 +13,14 @@ class PostsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
-        title: const Text('Scheduled Posts'),
+        title: const Text('Scheduled Posts', style: TextStyle(fontWeight: FontWeight.bold)),
       ),
       body: Consumer<PostProvider>(
         builder: (context, provider, _) {
           if (provider.isLoading) {
-            return const Center(child: CircularProgressIndicator());
+            return const Center(child: CircularProgressIndicator(color: AppTheme.primaryAccent));
           }
 
           if (provider.posts.isEmpty) {
@@ -24,108 +28,143 @@ class PostsScreen extends StatelessWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.schedule, size: 64, color: Colors.grey),
-                  const SizedBox(height: 16),
-                  const Text('No scheduled posts yet'),
-                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surfaceLight.withOpacity(0.5),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(Icons.schedule_rounded, size: 64, color: AppTheme.textSecondary),
+                  ).animate().scale(duration: 500.ms, curve: Curves.easeOutBack),
+                  const SizedBox(height: 24),
+                  const Text('No scheduled posts yet', style: TextStyle(color: AppTheme.textSecondary, fontSize: 16)),
+                  const SizedBox(height: 32),
                   ElevatedButton.icon(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const CreatePostScreen(),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.add),
-                    label: const Text('Create Post'),
-                  ),
+                    onPressed: () => _navigateToCreatePost(context),
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Create Post', style: TextStyle(fontWeight: FontWeight.bold)),
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
+                    ),
+                  ).animate().fade(delay: 200.ms).slideY(begin: 0.2),
                 ],
               ),
             );
           }
 
           return ListView.builder(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.only(left: 20, right: 20, top: 16, bottom: 120),
+            physics: const BouncingScrollPhysics(),
             itemCount: provider.posts.length,
             itemBuilder: (context, index) {
               final post = provider.posts[index];
-              return Card(
-                margin: const EdgeInsets.only(bottom: 12),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    child: Text(post.platform[0]),
-                  ),
-                  title: Text(
-                    post.content,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 4),
-                      Text('Scheduled: ${_formatDateTime(post.scheduledTime)}'),
-                      const SizedBox(height: 4),
-                      Chip(
-                        label: Text(post.status),
-                        backgroundColor: post.statusColor.withOpacity(0.2),
-                        labelStyle: TextStyle(color: post.statusColor),
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(20),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: AppTheme.surfaceLight.withOpacity(0.4),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: Colors.white.withOpacity(0.08)),
                       ),
-                    ],
-                  ),
-                  trailing: post.status == 'PENDING'
-                      ? IconButton(
-                          icon: const Icon(Icons.delete),
-                          onPressed: () async {
-                            final confirmed = await showDialog<bool>(
-                              context: context,
-                              builder: (context) => AlertDialog(
-                                title: const Text('Delete Post'),
-                                content: const Text(
-                                  'Are you sure you want to delete this scheduled post?',
+                      child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                        leading: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: post.statusColor.withOpacity(0.15),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Text(post.platform[0], style: TextStyle(color: post.statusColor, fontWeight: FontWeight.bold, fontSize: 18)),
+                        ),
+                        title: Text(
+                          post.content,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.bold, color: AppTheme.textPrimary),
+                        ),
+                        subtitle: Padding(
+                          padding: const EdgeInsets.only(top: 8.0),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('Scheduled: ${_formatDateTime(post.scheduledTime)}', style: const TextStyle(color: AppTheme.textSecondary, fontSize: 13)),
+                              const SizedBox(height: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: post.statusColor.withOpacity(0.15),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: post.statusColor.withOpacity(0.3)),
                                 ),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(context, false),
-                                    child: const Text('Cancel'),
-                                  ),
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(context, true),
-                                    child: const Text('Delete'),
-                                  ),
-                                ],
+                                child: Text(post.status, style: TextStyle(color: post.statusColor, fontSize: 11, fontWeight: FontWeight.bold)),
                               ),
-                            );
+                            ],
+                          ),
+                        ),
+                        trailing: post.status == 'PENDING'
+                            ? IconButton(
+                                icon: const Icon(Icons.delete_outline_rounded, color: AppTheme.error),
+                                onPressed: () async {
+                                  final confirmed = await showDialog<bool>(
+                                    context: context,
+                                    builder: (context) => AlertDialog(
+                                      backgroundColor: AppTheme.surface,
+                                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                                      title: const Text('Delete Post', style: TextStyle(fontWeight: FontWeight.bold)),
+                                      content: const Text('Are you sure you want to delete this scheduled post?', style: TextStyle(color: AppTheme.textSecondary)),
+                                      actions: [
+                                        TextButton(
+                                          onPressed: () => Navigator.pop(context, false),
+                                          child: const Text('Cancel', style: TextStyle(color: AppTheme.textSecondary)),
+                                        ),
+                                        ElevatedButton(
+                                          onPressed: () => Navigator.pop(context, true),
+                                          style: ElevatedButton.styleFrom(backgroundColor: AppTheme.error),
+                                          child: const Text('Delete', style: TextStyle(fontWeight: FontWeight.bold)),
+                                        ),
+                                      ],
+                                    ),
+                                  );
 
-                            if (confirmed == true) {
-                              await provider.deletePost(post.id);
-                            }
-                          },
-                        )
-                      : null,
-                ),
+                                  if (confirmed == true) {
+                                    await provider.deletePost(post.id);
+                                  }
+                                },
+                              )
+                            : null,
+                      ),
+                    ),
+                  ),
+                ).animate().fade(delay: (index * 100).ms).slideX(begin: 0.1),
               );
             },
           );
         },
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => const CreatePostScreen(),
-            ),
-          );
-        },
-        child: const Icon(Icons.add),
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.only(bottom: 90), // Moves FAB above floating nav bar
+        child: FloatingActionButton.extended(
+          onPressed: () => _navigateToCreatePost(context),
+          backgroundColor: AppTheme.primary,
+          foregroundColor: Colors.white,
+          elevation: 8,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Create', style: TextStyle(fontWeight: FontWeight.bold)),
+        ).animate().scale(delay: 400.ms, curve: Curves.easeOutBack),
       ),
     );
   }
 
+  void _navigateToCreatePost(BuildContext context) {
+    Navigator.push(context, MaterialPageRoute(builder: (context) => const CreatePostScreen()));
+  }
+
   String _formatDateTime(DateTime dateTime) {
-    return '${dateTime.day}/${dateTime.month}/${dateTime.year} ${dateTime.hour}:${dateTime.minute.toString().padLeft(2, '0')}';
+    return '${dateTime.day.toString().padLeft(2, '0')}/${dateTime.month.toString().padLeft(2, '0')}/${dateTime.year} ${dateTime.hour}:${dateTime.minute.toString().padLeft(2, '0')}';
   }
 }
 
@@ -147,111 +186,122 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: AppTheme.background,
       appBar: AppBar(
-        title: const Text('Create Post'),
+        title: const Text('Create Post', style: TextStyle(fontWeight: FontWeight.bold)),
       ),
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(24),
+          physics: const BouncingScrollPhysics(),
           children: [
             Consumer<AccountProvider>(
               builder: (context, provider, _) {
                 if (provider.accounts.isEmpty) {
-                  return const Card(
-                    child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text('Please connect an account first'),
+                  return Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surfaceLight.withOpacity(0.5),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: const Center(
+                      child: Text('Please connect an account first', style: TextStyle(color: AppTheme.textSecondary)),
                     ),
                   );
                 }
 
                 return DropdownButtonFormField<SocialAccount>(
                   value: _selectedAccount,
-                  decoration: const InputDecoration(
+                  dropdownColor: AppTheme.surfaceLight,
+                  style: const TextStyle(color: AppTheme.textPrimary),
+                  decoration: InputDecoration(
                     labelText: 'Select Account',
-                    border: OutlineInputBorder(),
+                    labelStyle: const TextStyle(color: AppTheme.textSecondary),
+                    filled: true,
+                    fillColor: AppTheme.surfaceLight.withOpacity(0.3),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Colors.white.withOpacity(0.1))),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Colors.white.withOpacity(0.1))),
                   ),
                   items: provider.accounts.map((account) {
                     return DropdownMenuItem(
                       value: account,
                       child: Row(
                         children: [
-                          Icon(account.platformIcon, color: account.platformColor),
-                          const SizedBox(width: 8),
-                          Text('${account.platform} - ${account.accountName}'),
+                          Icon(account.platformIcon, color: account.platformColor, size: 20),
+                          const SizedBox(width: 12),
+                          Text('${account.platform} - ${account.accountName}', style: const TextStyle(fontWeight: FontWeight.w600)),
                         ],
                       ),
                     );
                   }).toList(),
-                  onChanged: (value) {
-                    setState(() {
-                      _selectedAccount = value;
-                    });
-                  },
-                  validator: (value) {
-                    if (value == null) {
-                      return 'Please select an account';
-                    }
-                    return null;
-                  },
+                  onChanged: (value) => setState(() => _selectedAccount = value),
+                  validator: (value) => value == null ? 'Please select an account' : null,
                 );
               },
-            ),
-            const SizedBox(height: 16),
+            ).animate().fade().slideY(begin: 0.1),
+            
+            const SizedBox(height: 24),
+            
             TextFormField(
               controller: _contentController,
-              decoration: const InputDecoration(
+              style: const TextStyle(color: AppTheme.textPrimary),
+              decoration: InputDecoration(
                 labelText: 'Post Content',
-                border: OutlineInputBorder(),
+                labelStyle: const TextStyle(color: AppTheme.textSecondary),
                 alignLabelWithHint: true,
+                filled: true,
+                fillColor: AppTheme.surfaceLight.withOpacity(0.3),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Colors.white.withOpacity(0.1))),
+                enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Colors.white.withOpacity(0.1))),
               ),
               maxLines: 5,
-              validator: (value) {
-                if (value == null || value.isEmpty) {
-                  return 'Please enter post content';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 16),
-            ListTile(
-              title: const Text('Schedule Date'),
-              subtitle: Text(
-                '${_scheduledDate.day}/${_scheduledDate.month}/${_scheduledDate.year}',
-              ),
-              trailing: const Icon(Icons.calendar_today),
-              onTap: () async {
-                final date = await showDatePicker(
-                  context: context,
-                  initialDate: _scheduledDate,
-                  firstDate: DateTime.now(),
-                  lastDate: DateTime.now().add(const Duration(days: 365)),
-                );
-                if (date != null) {
-                  setState(() {
-                    _scheduledDate = date;
-                  });
-                }
-              },
-            ),
-            ListTile(
-              title: const Text('Schedule Time'),
-              subtitle: Text(_scheduledTime.format(context)),
-              trailing: const Icon(Icons.access_time),
-              onTap: () async {
-                final time = await showTimePicker(
-                  context: context,
-                  initialTime: _scheduledTime,
-                );
-                if (time != null) {
-                  setState(() {
-                    _scheduledTime = time;
-                  });
-                }
-              },
-            ),
+              validator: (value) => (value == null || value.isEmpty) ? 'Please enter post content' : null,
+            ).animate().fade(delay: 100.ms).slideY(begin: 0.1),
+            
             const SizedBox(height: 24),
+            
+            Container(
+              decoration: BoxDecoration(
+                color: AppTheme.surfaceLight.withOpacity(0.3),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.white.withOpacity(0.05)),
+              ),
+              child: Column(
+                children: [
+                  ListTile(
+                    title: const Text('Schedule Date', style: TextStyle(color: AppTheme.textSecondary, fontWeight: FontWeight.w600)),
+                    subtitle: Text('${_scheduledDate.day.toString().padLeft(2, '0')}/${_scheduledDate.month.toString().padLeft(2, '0')}/${_scheduledDate.year}', style: const TextStyle(color: AppTheme.textPrimary, fontSize: 16)),
+                    trailing: const Icon(Icons.calendar_today_rounded, color: AppTheme.primaryAccent),
+                    onTap: () async {
+                      final date = await showDatePicker(
+                        context: context,
+                        initialDate: _scheduledDate,
+                        firstDate: DateTime.now(),
+                        lastDate: DateTime.now().add(const Duration(days: 365)),
+                      );
+                      if (date != null) setState(() => _scheduledDate = date);
+                    },
+                  ),
+                  Divider(height: 1, indent: 16, endIndent: 16, color: Colors.white.withOpacity(0.1)),
+                  ListTile(
+                    title: const Text('Schedule Time', style: TextStyle(color: AppTheme.textSecondary, fontWeight: FontWeight.w600)),
+                    subtitle: Text(_scheduledTime.format(context), style: const TextStyle(color: AppTheme.textPrimary, fontSize: 16)),
+                    trailing: const Icon(Icons.access_time_rounded, color: AppTheme.secondaryAccent),
+                    onTap: () async {
+                      final time = await showTimePicker(
+                        context: context,
+                        initialTime: _scheduledTime,
+                      );
+                      if (time != null) setState(() => _scheduledTime = time);
+                    },
+                  ),
+                ],
+              ),
+            ).animate().fade(delay: 200.ms).slideY(begin: 0.1),
+            
+            const SizedBox(height: 32),
+            
             ElevatedButton(
               onPressed: () async {
                 if (_formKey.currentState!.validate()) {
@@ -264,30 +314,29 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                   );
 
                   try {
-                    await Provider.of<PostProvider>(context, listen: false)
-                        .schedulePost(
+                    await Provider.of<PostProvider>(context, listen: false).schedulePost(
                       accountId: _selectedAccount!.id,
                       content: _contentController.text,
                       scheduledTime: scheduledDateTime,
                     );
                     Navigator.pop(context);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Post scheduled successfully'),
-                      ),
+                      const SnackBar(content: Text('Post scheduled successfully'), backgroundColor: AppTheme.success),
                     );
                   } catch (e) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(e.toString())),
+                      SnackBar(content: Text(e.toString()), backgroundColor: AppTheme.error),
                     );
                   }
                 }
               },
               style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primary,
                 padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               ),
-              child: const Text('Schedule Post'),
-            ),
+              child: const Text('Schedule Post', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
+            ).animate().fade(delay: 300.ms).slideY(begin: 0.1),
           ],
         ),
       ),

@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:social_sync/models/scheduled_post.dart';
 import 'package:social_sync/services/api_service.dart';
+import 'package:social_sync/services/token_storage_service.dart';
 
 class PostProvider extends ChangeNotifier {
   final ApiService _apiService = ApiService();
+  final TokenStorageService _tokenStorageService = TokenStorageService();
   List<ScheduledPost> _posts = [];
   bool _isLoading = false;
 
@@ -40,8 +41,7 @@ class PostProvider extends ChangeNotifier {
         mediaUrl: mediaUrl,
         scheduledTime: scheduledTime,
       );
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token');
+      final token = await _tokenStorageService.readToken();
       if (token != null) {
         await loadPosts(token);
       }

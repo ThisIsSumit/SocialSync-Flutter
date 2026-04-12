@@ -1,5 +1,9 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
+import 'package:social_sync/models/auth_models.dart';
+import 'package:social_sync/models/report_models.dart';
+import 'package:social_sync/services/api_exceptions.dart';
 
 class ApiService {
   static const String baseUrl = 'http://localhost:8080/api';
@@ -10,9 +14,7 @@ class ApiService {
   }
 
   Map<String, String> get _headers {
-    final headers = {
-      'Content-Type': 'application/json',
-    };
+    final headers = {'Content-Type': 'application/json'};
     if (_token != null) {
       headers['Authorization'] = 'Bearer $_token';
     }
@@ -20,8 +22,12 @@ class ApiService {
   }
 
   // Auth endpoints
-  Future<Map<String, dynamic>> signUp(String email, String password, 
-      {String? firstName, String? lastName}) async {
+  Future<Map<String, dynamic>> signUp(
+    String email,
+    String password, {
+    String? firstName,
+    String? lastName,
+  }) async {
     final response = await http.post(
       Uri.parse('$baseUrl/auth/signup'),
       headers: {'Content-Type': 'application/json'},
@@ -34,27 +40,112 @@ class ApiService {
     );
 
     if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      throw Exception('Failed to sign up: ${response.body}');
+      return _decodeJsonObject(response.body);
     }
+    throw ApiException(
+      _extractErrorMessage(response.body, fallback: 'Failed to sign up'),
+      statusCode: response.statusCode,
+    );
   }
 
-  Future<Map<String, dynamic>> login(String email, String password) async {
+  Future<LoginResponse> login(
+    String email,
+    String password, {
+    String? mfaCode,
+  }) async {
     final response = await http.post(
       Uri.parse('$baseUrl/auth/login'),
       headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'email': email,
-        'password': password,
-      }),
+      body: jsonEncode(
+        LoginRequest(
+          email: email,
+          password: password,
+          mfaCode: mfaCode,
+        ).toJson(),
+      ),
     );
 
     if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      throw Exception('Failed to login: ${response.body}');
+      return LoginResponse.fromJson(_decodeJsonObject(response.body));
     }
+
+    final message = _extractErrorMessage(
+      response.body,
+      fallback: 'Failed to login',
+    );
+    if (response.statusCode == 400 &&
+        message.toLowerCase() == 'mfa code required') {
+      throw MfaRequiredException(message, statusCode: response.statusCode);
+    }
+    throw _buildApiException(response);
+  }
+
+  Future<MfaChallengeResponse> createMfaChallenge({
+    required String email,
+    required String password,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/mfa/challenge'),
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode(
+        MfaChallengeRequest(email: email, password: password).toJson(),
+      ),
+    );
+
+    if (response.statusCode == 200) {
+      return MfaChallengeResponse.fromJson(_decodeJsonObject(response.body));
+    }
+    throw _buildApiException(response);
+  }
+
+  Future<String> toggleMfa(bool enabled) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/auth/mfa/toggle'),
+      headers: _headers,
+      body: jsonEncode(MfaToggleRequest(enabled: enabled).toJson()),
+    );
+
+    if (response.statusCode == 200) {
+      final decoded = _decodeJson(response.body);
+      if (decoded is String) {
+        return decoded;
+      }
+      if (decoded is Map<String, dynamic>) {
+        return decoded['message']?.toString() ??
+            (enabled ? 'MFA enabled' : 'MFA disabled');
+      }
+      return enabled ? 'MFA enabled' : 'MFA disabled';
+    }
+    throw _buildApiException(response);
+  }
+
+  Future<ReportCsvResponse> downloadReportsCsv({
+    required DateTime startDate,
+    required DateTime endDate,
+    bool analyticsReport = false,
+  }) async {
+    final endpoint = analyticsReport ? 'analytics/reports' : 'reports';
+    final uri = Uri.parse('$baseUrl/$endpoint').replace(
+      queryParameters: {
+        'startDate': _formatDateOnly(startDate),
+        'endDate': _formatDateOnly(endDate),
+      },
+    );
+
+    final response = await http.get(uri, headers: _headers);
+
+    if (response.statusCode == 200) {
+      final fileName =
+          _extractFilename(response.headers['content-disposition']) ??
+          'social-report-${_formatDateOnly(startDate)}-to-${_formatDateOnly(endDate)}.csv';
+
+      return ReportCsvResponse(
+        bytes: Uint8List.fromList(response.bodyBytes),
+        fileName: fileName,
+      );
+    }
+
+    throw _buildApiException(response);
   }
 
   // Profile endpoints
@@ -65,10 +156,12 @@ class ApiService {
     );
 
     if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      throw Exception('Failed to get profile');
+      return _decodeJsonObject(response.body);
     }
+    throw ApiException(
+      'Failed to get profile',
+      statusCode: response.statusCode,
+    );
   }
 
   Future<Map<String, dynamic>> updateProfile({
@@ -87,10 +180,66 @@ class ApiService {
     );
 
     if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      throw Exception('Failed to update profile');
+      return _decodeJsonObject(response.body);
     }
+    throw ApiException(
+      'Failed to update profile',
+      statusCode: response.statusCode,
+    );
+  }
+
+  Future<String> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/profile/change-password'),
+      headers: _headers,
+      body: jsonEncode({
+        'currentPassword': currentPassword,
+        'newPassword': newPassword,
+      }),
+    );
+
+    if (response.statusCode == 200) {
+      final decoded = _decodeJson(response.body);
+      if (decoded is Map<String, dynamic>) {
+        return decoded['message']?.toString() ??
+            'Password changed successfully';
+      }
+      return 'Password changed successfully';
+    }
+    throw _buildApiException(response);
+  }
+
+  Future<Map<String, dynamic>> getNotificationPreferences() async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/profile/notifications'),
+      headers: _headers,
+    );
+
+    if (response.statusCode == 200) {
+      return _decodeJsonObject(response.body);
+    }
+    throw ApiException(
+      'Failed to get notification preferences',
+      statusCode: response.statusCode,
+    );
+  }
+
+  Future<Map<String, dynamic>> updateNotificationPreferences({
+    required Map<String, bool> preferences,
+  }) async {
+    final response = await http.put(
+      Uri.parse('$baseUrl/profile/notifications'),
+      headers: _headers,
+      body: jsonEncode(preferences),
+    );
+
+    if (response.statusCode == 200) {
+      return _decodeJsonObject(response.body);
+    }
+    throw _buildApiException(response);
   }
 
   // Social Media Accounts
@@ -101,10 +250,14 @@ class ApiService {
     );
 
     if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      throw Exception('Failed to get accounts');
+      final decoded = _decodeJson(response.body);
+      if (decoded is List<dynamic>) return decoded;
+      return <dynamic>[];
     }
+    throw ApiException(
+      'Failed to get accounts',
+      statusCode: response.statusCode,
+    );
   }
 
   Future<Map<String, dynamic>> connectAccount({
@@ -125,10 +278,12 @@ class ApiService {
     );
 
     if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      throw Exception('Failed to connect account');
+      return _decodeJsonObject(response.body);
     }
+    throw ApiException(
+      'Failed to connect account',
+      statusCode: response.statusCode,
+    );
   }
 
   Future<void> disconnectAccount(int accountId) async {
@@ -138,7 +293,10 @@ class ApiService {
     );
 
     if (response.statusCode != 204) {
-      throw Exception('Failed to disconnect account');
+      throw ApiException(
+        'Failed to disconnect account',
+        statusCode: response.statusCode,
+      );
     }
   }
 
@@ -150,10 +308,11 @@ class ApiService {
     );
 
     if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      throw Exception('Failed to get posts');
+      final decoded = _decodeJson(response.body);
+      if (decoded is List<dynamic>) return decoded;
+      return <dynamic>[];
     }
+    throw ApiException('Failed to get posts', statusCode: response.statusCode);
   }
 
   Future<Map<String, dynamic>> schedulePost({
@@ -174,10 +333,12 @@ class ApiService {
     );
 
     if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      throw Exception('Failed to schedule post');
+      return _decodeJsonObject(response.body);
     }
+    throw ApiException(
+      'Failed to schedule post',
+      statusCode: response.statusCode,
+    );
   }
 
   Future<void> deletePost(int postId) async {
@@ -187,7 +348,10 @@ class ApiService {
     );
 
     if (response.statusCode != 204) {
-      throw Exception('Failed to delete post');
+      throw ApiException(
+        'Failed to delete post',
+        statusCode: response.statusCode,
+      );
     }
   }
 
@@ -199,10 +363,14 @@ class ApiService {
     );
 
     if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      throw Exception('Failed to get analytics');
+      final decoded = _decodeJson(response.body);
+      if (decoded is List<dynamic>) return decoded;
+      return <dynamic>[];
     }
+    throw ApiException(
+      'Failed to get analytics',
+      statusCode: response.statusCode,
+    );
   }
 
   // Support
@@ -213,28 +381,114 @@ class ApiService {
     final response = await http.post(
       Uri.parse('$baseUrl/support'),
       headers: _headers,
-      body: jsonEncode({
-        'subject': subject,
-        'description': description,
-      }),
+      body: jsonEncode({'subject': subject, 'description': description}),
     );
 
     if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      throw Exception('Failed to create support ticket');
+      return _decodeJsonObject(response.body);
     }
+    throw ApiException(
+      'Failed to create support ticket',
+      statusCode: response.statusCode,
+    );
   }
 
   Future<List<String>> getFAQs() async {
-    final response = await http.get(
-      Uri.parse('$baseUrl/support/faqs'),
-    );
+    final response = await http.get(Uri.parse('$baseUrl/support/faqs'));
 
     if (response.statusCode == 200) {
-      return List<String>.from(jsonDecode(response.body));
-    } else {
-      throw Exception('Failed to get FAQs');
+      final decoded = _decodeJson(response.body);
+      if (decoded is List) {
+        return decoded.map((e) => e.toString()).toList();
+      }
+      return <String>[];
     }
+    throw ApiException('Failed to get FAQs', statusCode: response.statusCode);
+  }
+
+  String _formatDateOnly(DateTime date) {
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+    return '${date.year}-$month-$day';
+  }
+
+  dynamic _decodeJson(String body) {
+    try {
+      if (body.trim().isEmpty) return null;
+      return jsonDecode(body);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Map<String, dynamic> _decodeJsonObject(String body) {
+    final decoded = _decodeJson(body);
+    if (decoded is Map<String, dynamic>) {
+      return decoded;
+    }
+    return <String, dynamic>{};
+  }
+
+  String _extractErrorMessage(String body, {required String fallback}) {
+    final decoded = _decodeJson(body);
+    if (decoded is Map<String, dynamic>) {
+      final message = decoded['message']?.toString();
+      if (message != null && message.isNotEmpty) {
+        return message;
+      }
+
+      final validationErrors = decoded['errors'];
+      if (validationErrors is Map<String, dynamic> &&
+          validationErrors.isNotEmpty) {
+        return validationErrors.values.first.toString();
+      }
+    }
+    if (decoded is String && decoded.isNotEmpty) {
+      return decoded;
+    }
+    return fallback;
+  }
+
+  ApiException _buildApiException(http.Response response) {
+    final decoded = _decodeJson(response.body);
+    if (decoded is Map<String, dynamic>) {
+      final message = _extractErrorMessage(
+        response.body,
+        fallback: 'Request failed with status ${response.statusCode}',
+      );
+
+      final validationErrorsRaw = decoded['errors'];
+      if (validationErrorsRaw is Map<String, dynamic>) {
+        final normalized = validationErrorsRaw.map(
+          (key, value) => MapEntry(key.toString(), value.toString()),
+        );
+        return ValidationException(
+          message: message,
+          statusCode: response.statusCode,
+          errors: normalized,
+        );
+      }
+
+      return ApiException(message, statusCode: response.statusCode);
+    }
+
+    if (decoded is String && decoded.isNotEmpty) {
+      return ApiException(decoded, statusCode: response.statusCode);
+    }
+
+    return ApiException(
+      'Request failed with status ${response.statusCode}',
+      statusCode: response.statusCode,
+    );
+  }
+
+  String? _extractFilename(String? contentDisposition) {
+    if (contentDisposition == null || contentDisposition.isEmpty) {
+      return null;
+    }
+
+    final regex = RegExp(r'filename="?([^";]+)"?');
+    final match = regex.firstMatch(contentDisposition);
+    return match?.group(1);
   }
 }

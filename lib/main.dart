@@ -4,8 +4,12 @@ import 'package:social_sync/providers/account_provider.dart';
 import 'package:social_sync/providers/analytics_provider.dart';
 import 'package:social_sync/providers/auth_provider.dart';
 import 'package:social_sync/providers/post_provider.dart';
+import 'package:social_sync/providers/reports_provider.dart';
+// ignore: unused_import
 import 'package:social_sync/screens/auth/login_screen.dart';
 import 'package:social_sync/screens/home/home_screen.dart';
+import 'package:social_sync/screens/reports/reports_screen.dart';
+import 'package:social_sync/theme/app_theme.dart';
 
 void main() {
   runApp(const MyApp());
@@ -22,25 +26,15 @@ class MyApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => AccountProvider()),
         ChangeNotifierProvider(create: (_) => PostProvider()),
         ChangeNotifierProvider(create: (_) => AnalyticsProvider()),
+        ChangeNotifierProvider(create: (_) => ReportsProvider()),
       ],
       child: MaterialApp(
-        title: 'Social Media Dashboard',
+        title: 'Social Sync',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          primarySwatch: Colors.blue,
-          useMaterial3: true,
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: Colors.blue,
-            brightness: Brightness.light,
-          ),
-        ),
-        darkTheme: ThemeData(
-          useMaterial3: true,
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: Colors.blue,
-            brightness: Brightness.dark,
-          ),
-        ),
+        theme: AppTheme.darkTheme,
+        darkTheme: AppTheme.darkTheme,
+        themeMode: ThemeMode.dark,
+        routes: {'/reports': (_) => const ReportsScreen()},
         home: const AuthWrapper(),
       ),
     );

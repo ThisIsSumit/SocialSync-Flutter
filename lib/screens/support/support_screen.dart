@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:provider/provider.dart';
+import 'package:social_sync/providers/auth_provider.dart';
 import 'package:social_sync/services/api_service.dart';
 
 class SupportScreen extends StatefulWidget {
@@ -36,9 +37,7 @@ class _SupportScreenState extends State<SupportScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Help & Support'),
-      ),
+      appBar: AppBar(title: const Text('Help & Support')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -50,13 +49,15 @@ class _SupportScreenState extends State<SupportScreen> {
             ),
             const SizedBox(height: 16),
             if (_faqs.isNotEmpty)
-              ..._faqs.map((faq) => Card(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    child: ListTile(
-                      leading: const Icon(Icons.help_outline),
-                      title: Text(faq),
-                    ),
-                  )),
+              ..._faqs.map(
+                (faq) => Card(
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    leading: const Icon(Icons.help_outline),
+                    title: Text(faq),
+                  ),
+                ),
+              ),
             const SizedBox(height: 24),
             Text(
               'Contact Support',
@@ -107,8 +108,10 @@ class _SupportScreenState extends State<SupportScreen> {
                               });
 
                               try {
-                                final prefs = await SharedPreferences.getInstance();
-                                final token = prefs.getString('token');
+                                final token = Provider.of<AuthProvider>(
+                                  context,
+                                  listen: false,
+                                ).token;
                                 final apiService = ApiService();
                                 apiService.setToken(token);
 
@@ -119,7 +122,9 @@ class _SupportScreenState extends State<SupportScreen> {
 
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   const SnackBar(
-                                    content: Text('Support ticket created successfully'),
+                                    content: Text(
+                                      'Support ticket created successfully',
+                                    ),
                                   ),
                                 );
 
